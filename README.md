@@ -23,3 +23,14 @@ Below them, the boss story from the post: the orc's pet dragon, a side view with
 - `img/`: 16×24 pixel sprites copied from `C:\Projects\Kytara\Prototypes\sprites\png` (dragon, hero used as soldiers, thieves and the orc via tinting, corpse_hero, den, wall, tree, taiga; chest and fire are unused). Treasure icons are drawn in code (`drawItem`) and `dragon-portrait.jpg` (from `sprites\portraits-ai\dragon.jpg`, resized to 512px).
 
 The games and their numbers are this page's own toy models.
+
+## Shareable clips
+
+`clips/` (not in git, so the Pages repo stays small) holds recordings of the page: `gif/`, `webm/` and `mp4/` versions of each clip. Use the MP4s for LinkedIn, which plays video but not animated GIFs.
+
+- `freedom`, `power`, `treasure`: each game on autopilot.
+- `three-games`: the three games side by side.
+- `freedom-vs-stamina`, `power-vs-sponge-soldiers`, `treasure-vs-sell-for-gold`: each card with its meter; the anti-mechanic switches on 6 seconds in.
+- `boss-hover-overhead`, `boss-fix-fly-in-front`: one full boss encounter in each fight phase.
+
+They were recorded by stepping `DRAGONS.tick()` frame by frame in headless Chrome and encoding with ffmpeg.
