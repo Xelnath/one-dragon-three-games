@@ -1,7 +1,7 @@
 /* One Dragon, Three Games: three playable toy games plus the boss-camera demo.
    freedom:  side view. Dive to gain speed, climb to spend it, ride thermals, skim peaks, burst clouds. Anti-mechanic: stamina that forces landings.
    power:    top down. Armies march in; breathe fire to burn whole formations. Anti-mechanic: 10x soldier health.
-   treasure: top down. Scoop gold from the castle vault, carry it home (it slows you), chase thieves off the hoard. Anti-mechanic: gold banks into a menu number.
+   treasure: top down. Eight kinds of treasure in five places; carry them home (they slow you) to fill the collection around the lair, chase off thieves. Anti-mechanic: every treasure sells for gold.
    boss:     side view. The orc's pet dragon, and what the player's camera can see when it hovers overhead vs flies in front.
    Every game runs on autopilot until it is clicked. Numbers are tuning for feel, not data. */
 (() => {
@@ -180,11 +180,20 @@
       // trees on the near ridge
       for (let wx = Math.floor(s.x / 46) * 46; wx < s.x + W + 46; wx += 46) { const h = (Math.sin(wx * 12.9898) * 43758.5) % 1; if (Math.abs(h) < .55) continue; const y = nearY(wx); if (y < 230) continue; spr(this.g, 'taiga', wx - s.x, y - 18, 1.8); }
       // clouds
-      for (const k of s.clouds) { const sx = k.wx - s.x; g.fillStyle = k.hit ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(sx, k.y, k.r * .6, 0, 7); g.arc(sx - k.r * .55, k.y + 6, k.r * .45, 0, 7); g.arc(sx + k.r * .55, k.y + 5, k.r * .5, 0, 7); g.fill(); }
-      // speed streaks
+      for (const k of s.clouds) { const sx = k.wx - s.x; g.fillStyle = k.hit ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.8)'; g.beginPath(); for (const [ox, oy, rr] of [[0, 0, .6], [-.55, 6, .45], [.55, 5, .5]]) { g.moveTo(sx + ox * k.r + k.r * rr, k.y + oy); g.arc(sx + ox * k.r, k.y + oy, k.r * rr, 0, Math.PI * 2); } g.fill(); }
+      // speed streaks: trail straight back from the dragon along its flight path, fading with distance
       const sp = clamp((s.spd - 150) / 260);
-      g.strokeStyle = `rgba(255,255,255,${.15 + sp * .5})`; g.lineWidth = 1.5;
-      for (let i = 0; i < 4 + sp * 8; i++) { const yy = s.y - 18 + ((i * 29 + t * 200) % 40) - 20; const len = 20 + sp * 60; g.beginPath(); g.moveTo(dx - 26 - ((i * 53 + t * 300) % 30), yy); g.lineTo(dx - 26 - len, yy); g.stroke(); }
+      if (!this.landed) {
+        const fa = Math.atan2(s.vy, s.spd), bx = -Math.cos(fa), by = -Math.sin(fa), px = -by, py = bx, cx0 = dx - 6, cy0 = s.y - 14;
+        g.lineWidth = 1.5; g.lineCap = 'round';
+        for (let i = 0; i < 3 + sp * 6; i++) {
+          const off = ((i * 11) % 24) - 12, ph = ((i * 37 + t * (220 + sp * 380)) % 60) / 60, start = 16 + ph * 50, len = 10 + sp * 40;
+          const x0 = cx0 + bx * start + px * off, y0 = cy0 + by * start + py * off;
+          g.strokeStyle = `rgba(255,255,255,${(.12 + sp * .5) * (1 - ph)})`;
+          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + bx * len, y0 + by * len); g.stroke();
+        }
+        g.lineCap = 'butt';
+      }
       for (const p of s.parts) { g.globalAlpha = p.life / p.max; g.fillStyle = p.col; g.fillRect(p.x, p.y, 3, 3); } g.globalAlpha = 1;
       // dragon: pitched with its climb or dive
       const rot = this.landed ? 0 : clamp(Math.atan2(s.vy, s.spd) * .9, -.6, .7);
@@ -300,123 +309,195 @@
   });
 
   /* =====================================================================
-     3. TREASURE: raid the castle, carry the gold home, chase off thieves.
+     3. TREASURE: collect different treasures from different places, carry them home, guard the collection.
      ===================================================================== */
-  const TR = { lair: { x: 70, y: 330 }, vault: { x: 318, y: 116 }, castle: [250, 50, 135, 135], carryMax: 6, scoop: .16, spd: 190, slow: .09, thiefSpd: 42, fleeSpd: 105, steal: 1.3 };
+  // eight kinds of treasure, each found in one place; gold is what each sells for with the anti-mechanic on
+  const KINDS = {
+    crown: { name: 'Crown', site: 'castle', gold: 60 }, goblet: { name: 'Goblet', site: 'castle', gold: 30 },
+    ruby: { name: 'Ruby', site: 'mine', gold: 40 }, sapphire: { name: 'Sapphire', site: 'mine', gold: 40 }, emerald: { name: 'Emerald', site: 'mine', gold: 40 },
+    pearl: { name: 'Pearl', site: 'lake', gold: 35 }, egg: { name: 'Golden egg', site: 'nest', gold: 50 }, sword: { name: 'Old sword', site: 'ruins', gold: 45 },
+  };
+  const KIND_IDS = Object.keys(KINDS);
+  const TR = { lair: { x: 72, y: 330 }, castle: [262, 40, 120, 116], carryMax: 3, spd: 190, slow: .12, thiefSpd: 42, fleeSpd: 105, steal: 1.6, respawn: 4,
+    sites: { castle: { x: 322, y: 100, label: 'CASTLE' }, mine: { x: 336, y: 360, label: 'MINE' }, lake: { x: 74, y: 100, label: 'LAKE' }, nest: { x: 196, y: 214, label: 'NEST' }, ruins: { x: 214, y: 400, label: 'RUINS' } } };
+  // spots around the lair where each kind is displayed
+  const SHELF = KIND_IDS.map((k, i) => ({ k, x: TR.lair.x - 38 + (i % 4) * 26, y: TR.lair.y + 40 + Math.floor(i / 4) * 26 }));
+  function drawItem(g, k, x, y, s = 1, ghost = false) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    const gold = ghost ? 'rgba(60,45,20,.25)' : '#f2c230', dark = ghost ? 'rgba(60,45,20,.25)' : '#a87512';
+    const gem = c => { g.fillStyle = ghost ? 'rgba(60,45,20,.25)' : c; g.beginPath(); g.moveTo(0, -6); g.lineTo(5, -1); g.lineTo(0, 6); g.lineTo(-5, -1); g.closePath(); g.fill(); if (!ghost) { g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(-2, -3, 2, 2); } };
+    if (k === 'crown') { g.fillStyle = gold; g.beginPath(); g.moveTo(-7, 5); g.lineTo(-7, -3); g.lineTo(-3.5, 1); g.lineTo(0, -6); g.lineTo(3.5, 1); g.lineTo(7, -3); g.lineTo(7, 5); g.closePath(); g.fill(); if (!ghost) { g.fillStyle = '#d23a3a'; g.fillRect(-1, 1, 2, 2); } }
+    else if (k === 'goblet') { g.fillStyle = gold; g.beginPath(); g.moveTo(-5, -6); g.lineTo(5, -6); g.quadraticCurveTo(5, 1, 0, 1); g.quadraticCurveTo(-5, 1, -5, -6); g.fill(); g.fillRect(-1, 1, 2, 4); g.fillStyle = dark; g.fillRect(-4, 5, 8, 2); }
+    else if (k === 'ruby') gem('#e0344a');
+    else if (k === 'sapphire') gem('#3a6fe0');
+    else if (k === 'emerald') gem('#2fb36a');
+    else if (k === 'pearl') { g.fillStyle = ghost ? 'rgba(60,45,20,.25)' : '#f4f1ea'; g.beginPath(); g.arc(0, 0, 5, 0, 7); g.fill(); if (!ghost) { g.strokeStyle = '#b9b2a2'; g.lineWidth = 1; g.stroke(); g.fillStyle = '#fff'; g.fillRect(-2, -3, 2, 2); } }
+    else if (k === 'egg') { g.fillStyle = gold; g.beginPath(); g.ellipse(0, 0, 4.5, 6, 0, 0, 7); g.fill(); if (!ghost) { g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(-2, -3, 1.5, 3); } }
+    else if (k === 'sword') { g.rotate(-.7); g.fillStyle = ghost ? 'rgba(60,45,20,.25)' : '#cfd6e0'; g.fillRect(-1.2, -8, 2.4, 10); g.fillStyle = dark; g.fillRect(-4, 2, 8, 2); g.fillStyle = gold; g.fillRect(-1, 4, 2, 4); }
+    g.restore();
+  }
   const treasure = setup('treasure', 400, 440, {
     reset() {
-      this.s = { d: { x: 120, y: 300, vx: 0, vy: 0, face: 0 }, carry: 0, hoard: 6, vault: 30, loose: [], thieves: [], fly: [], arrows: [], roar: null, scoopT: 0, thiefT: 5, archT: 1.5, stolen: 0, pride: 30, wasDown: false };
+      const sites = {}; for (const id in TR.sites) sites[id] = { ...TR.sites[id], item: null, t: rand(0, 1.5) };
+      this.s = { d: { x: 120, y: 300, vx: 0, vy: 0, face: 0 }, carry: [], hoard: { crown: 1 }, gold: 0, sites, loose: [], thieves: [], fly: [], arrows: [], roar: null, grabT: 0, thiefT: 6, archT: 1.5, stolen: 0, pride: 20, wasDown: false, msg: '', msgT: 0 };
       this.tufts = Array.from({ length: 70 }, () => [rand(0, 400), rand(0, 440)]);
     },
-    onAnti() { const s = this.s; if (this.anti) { s.hoard += s.carry; s.carry = 0; } },
+    onAnti() { const s = this.s; if (this.anti) { for (const k in s.hoard) s.gold += KINDS[k].gold * s.hoard[k]; s.hoard = {}; } },
+    count() { return Object.values(this.s.hoard).reduce((a, b) => a + b, 0); },
+    distinct() { return Object.values(this.s.hoard).filter(n => n > 0).length; },
+    stash(k) {
+      const s = this.s;
+      if (this.anti) { s.gold += KINDS[k].gold; return; }
+      const fresh = !s.hoard[k]; s.hoard[k] = (s.hoard[k] || 0) + 1;
+      if (fresh) { s.msg = this.distinct() === KIND_IDS.length ? 'Collection complete!' : `New: ${KINDS[k].name}! (${this.distinct()}/${KIND_IDS.length})`; s.msgT = 2.2; }
+    },
     update(dt) {
-      const s = this.s, d = s.d, c = ctl(this, dt), t = this.t, W = this.W, H = this.H, L = TR.lair, V = TR.vault;
-      // autopilot: deal with thieves first, else raid and haul
+      const s = this.s, d = s.d, c = ctl(this, dt), W = this.W, H = this.H, L = TR.lair;
+      for (const id in s.sites) { const st = s.sites[id]; if (!st.item) { st.t -= dt; if (st.t <= 0) { const ks = KIND_IDS.filter(k => KINDS[k].site === id); st.item = ks[Math.floor(Math.random() * ks.length)]; } } }
+      // autopilot: guard the lair first, else go for the treasure the collection lacks most
       const robber = s.thieves.find(k => k.state !== 'flee' && Math.hypot(k.x - L.x, k.y - L.y) < 150);
-      let auto, autoAct = false;
-      if (robber) { auto = { x: robber.x, y: robber.y }; autoAct = Math.hypot(robber.x - d.x, robber.y - d.y) < 110; }
-      else if (s.vault >= 1 && (this.anti || s.carry < TR.carryMax)) { auto = V; autoAct = Math.hypot(V.x - d.x, V.y - d.y) < 30; }
-      else auto = L;
-      if (!auto) auto = L;
-      const spd = TR.spd * (1 - TR.slow * s.carry);
-      steer(d, c, auto, dt, spd, W, H);
-      const act = c.mode === 'auto' ? autoAct : c.act, nearVault = Math.hypot(V.x - d.x, V.y - d.y) < 40;
-      // scoop gold
-      s.scoopT -= dt;
-      if (act && nearVault && s.vault >= 1 && (this.anti || s.carry < TR.carryMax) && s.scoopT <= 0) { s.scoopT = TR.scoop; s.vault--; if (this.anti) s.hoard++; else s.carry++; }
-      // roar: a press away from the vault
-      if (act && !s.wasDown && !nearVault) s.roar = { x: d.x, y: d.y - 14, r: 10 };
+      let auto = L, autoAct = false, autoSite = null;
+      if (robber) { auto = robber; autoAct = Math.hypot(robber.x - d.x, robber.y - d.y) < 110; }
+      else if (s.carry.length < TR.carryMax) {
+        let best = 1e9;
+        for (const id in s.sites) { const st = s.sites[id]; if (!st.item) continue; const score = Math.hypot(st.x - d.x, st.y - d.y) + (this.anti ? 0 : (s.hoard[st.item] || 0) * 160 + s.carry.filter(k => k === st.item).length * 300); if (score < best) { best = score; autoSite = st; } }
+        if (autoSite && (s.carry.length === 0 || best < 380)) { auto = autoSite; autoAct = Math.hypot(autoSite.x - d.x, autoSite.y - d.y) < 26; }
+      }
+      steer(d, c, auto, dt, TR.spd * (1 - TR.slow * s.carry.length), W, H);
+      const act = c.mode === 'auto' ? autoAct : c.act;
+      let nearSite = null; for (const id in s.sites) { const st = s.sites[id]; if (Math.hypot(st.x - d.x, st.y - d.y) < 36) nearSite = st; }
+      // grab the treasure at a site
+      s.grabT -= dt;
+      if (act && nearSite && nearSite.item && s.carry.length < TR.carryMax && s.grabT <= 0) { s.carry.push(nearSite.item); nearSite.item = null; nearSite.t = TR.respawn; s.grabT = .3; }
+      if (act && !s.wasDown && !nearSite) s.roar = { x: d.x, y: d.y - 14, r: 10 };
       s.wasDown = act;
       if (s.roar) { s.roar.r += 300 * dt; for (const k of s.thieves) if (Math.hypot(k.x - s.roar.x, k.y - s.roar.y) < s.roar.r) this.scare(k); if (s.roar.r > 150) s.roar = null; }
-      // drop the haul at home
-      if (!this.anti && s.carry && Math.hypot(L.x - d.x, L.y - d.y) < 55) { for (let i = 0; i < s.carry; i++) s.fly.push({ x: d.x + rand(-6, 6), y: d.y - 4, tx: L.x + rand(-20, 20), ty: L.y + rand(-4, 8), k: -i * .07 }); s.hoard += s.carry; s.carry = 0; }
-      for (const f of s.fly) f.k += dt * 2.2; s.fly = s.fly.filter(f => f.k < 1);
-      // loose coins: fly over them to pick them up
-      for (const k of s.loose) { if (Math.hypot(k.x - d.x, k.y - d.y) < 26 && (this.anti || s.carry < TR.carryMax)) { k.gone = true; if (this.anti) s.hoard++; else s.carry++; } }
+      // bring it home
+      if (s.carry.length && Math.hypot(L.x - d.x, L.y - d.y) < 55) {
+        s.carry.forEach((k, i) => { const spot = SHELF.find(p => p.k === k); s.fly.push({ k, x: d.x, y: d.y - 4, tx: this.anti ? L.x + rand(-16, 16) : spot.x, ty: this.anti ? L.y + 20 : spot.y, t: -i * .12 }); this.stash(k); });
+        s.carry = [];
+      }
+      for (const f of s.fly) f.t += dt * 2.2; s.fly = s.fly.filter(f => f.t < 1);
+      for (const k of s.loose) if (Math.hypot(k.x - d.x, k.y - d.y) < 26 && s.carry.length < TR.carryMax) { k.gone = true; s.carry.push(k.k); }
       s.loose = s.loose.filter(k => !k.gone);
-      // castle archers: a hit knocks a coin loose
-      s.archT -= dt;
-      if (s.archT <= 0 && Math.hypot(d.x - V.x, d.y - V.y) < 170) { s.archT = 1.6; for (const [ax, ay] of [[TR.castle[0], TR.castle[1]], [TR.castle[0], TR.castle[1] + TR.castle[3]]]) { const a = Math.atan2(d.y - 14 - ay, d.x - ax); s.arrows.push({ x: ax, y: ay, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210, life: 1.2 }); } }
-      for (const a of s.arrows) { a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt; if (Math.hypot(a.x - d.x, a.y - (d.y - 14)) < 15) { a.life = 0; if (s.carry > 0) { s.carry--; s.loose.push({ x: d.x + rand(-14, 14), y: d.y + rand(6, 16) }); } } }
+      // castle archers: a hit knocks the last treasure loose
+      const C = TR.castle; s.archT -= dt;
+      if (s.archT <= 0 && Math.hypot(d.x - TR.sites.castle.x, d.y - TR.sites.castle.y) < 160) { s.archT = 1.6; for (const [ax, ay] of [[C[0], C[1]], [C[0], C[1] + C[3]]]) { const a = Math.atan2(d.y - 14 - ay, d.x - ax); s.arrows.push({ x: ax, y: ay, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210, life: 1.2 }); } }
+      for (const a of s.arrows) { a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt; if (Math.hypot(a.x - d.x, a.y - (d.y - 14)) < 15) { a.life = 0; if (s.carry.length) s.loose.push({ k: s.carry.pop(), x: d.x + rand(-14, 14), y: d.y + rand(8, 16) }); } }
       s.arrows = s.arrows.filter(a => a.life > 0);
-      s.vault = Math.min(30, s.vault + dt * .9);
-      // thieves sneak in, steal, and run
+      // thieves sneak in and take one piece of the collection
       s.thiefT -= dt;
-      if (s.thiefT <= 0 && s.thieves.length < 3) { s.thiefT = rand(6, 9); const side = Math.random() < .5; s.thieves.push({ x: side ? rand(10, 200) : -12, y: side ? H + 12 : rand(200, 420), state: 'sneak', loot: 0, stealT: TR.steal, ex: side ? 'down' : 'left' }); }
+      if (s.thiefT <= 0 && s.thieves.length < 2) { s.thiefT = rand(7, 10); const side = Math.random() < .5; s.thieves.push({ x: side ? rand(10, 160) : -12, y: side ? H + 12 : rand(220, 420), state: 'sneak', loot: null, stealT: TR.steal, ex: side ? 'down' : 'left' }); }
       for (const k of s.thieves) {
         const toL = Math.hypot(L.x - k.x, L.y - k.y);
         if (k.state !== 'flee' && Math.hypot(d.x - k.x, d.y - k.y) < 55) this.scare(k);
         if (k.state === 'sneak') { if (toL > 26) { k.x += (L.x - k.x) / toL * TR.thiefSpd * dt; k.y += (L.y - k.y) / toL * TR.thiefSpd * dt; } else k.state = 'steal'; }
-        else if (k.state === 'steal') { k.stealT -= dt; if (k.stealT <= 0 && s.hoard > 0) { k.stealT = TR.steal; s.hoard--; k.loot++; if (k.loot >= 3 || s.hoard <= 0) k.state = 'run'; } }
-        else { const sp = k.state === 'flee' ? TR.fleeSpd : TR.thiefSpd * 1.3; if (k.ex === 'down') k.y += sp * dt; else k.x -= sp * dt; if (k.y > H + 20 || k.x < -20) { k.gone = true; s.stolen += k.loot; } }
+        else if (k.state === 'steal') {
+          k.stealT -= dt;
+          if (k.stealT <= 0) {
+            if (this.anti) { const take = Math.min(s.gold, 60); s.gold -= take; k.loot = take ? { gold: take } : null; }
+            else { const have = KIND_IDS.filter(q => s.hoard[q]); if (have.length) { const q = have[Math.floor(Math.random() * have.length)]; s.hoard[q]--; if (!s.hoard[q]) delete s.hoard[q]; k.loot = { k: q }; } }
+            k.state = 'run';
+          }
+        }
+        else { const sp = k.state === 'flee' ? TR.fleeSpd : TR.thiefSpd * 1.3; if (k.ex === 'down') k.y += sp * dt; else k.x -= sp * dt; if (k.y > H + 20 || k.x < -20) { k.gone = true; if (k.loot) s.stolen++; } }
       }
       s.thieves = s.thieves.filter(k => !k.gone);
-      // pride: a big pile you can see, gold in your claws, and nobody in your cave
-      const inLair = s.thieves.filter(k => k.state === 'steal').length;
-      const target = this.anti ? clamp(8 + Math.min(s.hoard, 120) * .12 - inLair * 6, 0, 100) : clamp(10 + Math.min(s.hoard, 70) * 1.05 + s.carry * 3 - inLair * 18, 0, 100);
+      // pride: how many different treasures you own and can see, minus thieves in the lair
+      const inLair = s.thieves.filter(k => k.state === 'steal').length, n = this.distinct();
+      const target = this.anti ? clamp(10 + Math.min(s.gold, 600) / 40 + s.carry.length * 2 - inLair * 6, 0, 100)
+        : clamp(8 + n * 9 + Math.min(this.count(), 24) * .9 + s.carry.length * 3 - inLair * 16, 0, 100);
       s.pride = lerp(s.pride, target, damp(1.2, dt));
-      this.c = c; this.inLair = inLair; this.nearVault = nearVault;
+      s.msgT -= dt;
+      this.c = c; this.inLair = inLair; this.nearSite = nearSite;
     },
-    scare(k) { if (k.state === 'flee') return; const s = this.s; for (let i = 0; i < k.loot; i++) { if (this.anti) s.hoard++; else s.loose.push({ x: k.x + rand(-12, 12), y: k.y + rand(-8, 8) }); } k.loot = 0; k.state = 'flee'; },
+    scare(k) {
+      if (k.state === 'flee') return; const s = this.s;
+      if (k.loot) { if (k.loot.gold) s.gold += k.loot.gold; else s.loose.push({ k: k.loot.k, x: k.x, y: k.y }); }
+      k.loot = null; k.state = 'flee';
+    },
     draw() {
-      const g = this.g, s = this.s, d = s.d, W = this.W, H = this.H, t = this.t, L = TR.lair, V = TR.vault, [cx, cy, cw, ch] = TR.castle;
+      const g = this.g, s = this.s, d = s.d, W = this.W, H = this.H, t = this.t, L = TR.lair, [cx, cy, cw, ch] = TR.castle, S = s.sites;
       g.fillStyle = '#a3b46b'; g.fillRect(0, 0, W, H);
       g.fillStyle = '#8fa159'; for (const [x, y] of this.tufts) g.fillRect(x, y, 3, 2);
-      // road between castle and lair
-      g.strokeStyle = 'rgba(190,165,110,.8)'; g.lineWidth = 16; g.beginPath(); g.moveTo(L.x + 30, L.y - 10); g.quadraticCurveTo(170, 260, cx + 10, cy + ch - 20); g.stroke();
-      for (const [x, y] of [[30, 60], [180, 40], [60, 160], [210, 400], [360, 300], [330, 400], [170, 150]]) spr(g, 'tree', x, y, 2);
+      for (const [x, y] of [[170, 40], [30, 190], [380, 230], [140, 300], [380, 420], [26, 430]]) spr(g, 'tree', x, y, 2);
+      // lake
+      g.fillStyle = '#5b9fd0'; g.beginPath(); g.ellipse(S.lake.x, S.lake.y + 4, 56, 34, -.2, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1.5; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(S.lake.x - 20 + i * 18, S.lake.y + 18 - i * 9 + Math.sin(t * 2 + i) * 2, 6, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
       // castle
       g.fillStyle = '#c9c2b0'; g.fillRect(cx, cy, cw, ch);
       g.fillStyle = '#b4ab96'; g.fillRect(cx + 12, cy + 12, cw - 24, ch - 24);
       for (let x = cx; x <= cx + cw - 8; x += 15) { spr(g, 'wall', x + 8, cy + 2, .9); spr(g, 'wall', x + 8, cy + ch - 4, .9); }
       for (let y = cy + 15; y <= cy + ch - 15; y += 15) { spr(g, 'wall', cx + 4, y, .9); spr(g, 'wall', cx + cw - 4, y, .9); }
-      g.fillStyle = '#8b5a2b'; g.fillRect(cx - 4, cy + ch - 46, 10, 28);
-      label(g, 'CASTLE', cx + cw / 2, cy - 12, '#fff', 'center', '700 11px Montserrat, sans-serif');
-      // vault
-      spr(g, 'chest', V.x - 16, V.y + 18, 2); spr(g, 'chest', V.x + 18, V.y + 20, 2);
-      this.coinPile(g, V.x, V.y + 6, Math.floor(s.vault), 1);
-      if (this.nearVault && s.vault >= 1) { g.strokeStyle = 'rgba(255,215,90,.9)'; g.lineWidth = 2; g.setLineDash([4, 4]); g.beginPath(); g.arc(V.x, V.y, 40, 0, 7); g.stroke(); g.setLineDash([]); }
-      // lair and hoard
-      g.fillStyle = 'rgba(40,30,20,.35)'; g.beginPath(); g.ellipse(L.x, L.y + 18, 62, 30, 0, 0, 7); g.fill();
-      spr(g, 'den', L.x, L.y - 8, 5.5);
-      if (!this.anti) this.coinPile(g, L.x, L.y + 18, s.hoard, 1.15);
-      else { g.fillStyle = 'rgba(21,32,68,.88)'; g.beginPath(); g.roundRect(L.x - 46, L.y + 28, 92, 26, 6); g.fill(); label(g, `GOLD: ${s.hoard}`, L.x, L.y + 41, '#ffd25a', 'center', '700 13px Montserrat, sans-serif'); }
-      label(g, 'YOUR LAIR', L.x, L.y - 52, '#fff', 'center', '700 11px Montserrat, sans-serif');
-      for (const f of s.fly) { const k = clamp(f.k); if (f.k < 0) continue; const x = lerp(f.x, f.tx, k), y = lerp(f.y, f.ty, k) - Math.sin(k * Math.PI) * 30; this.coin(g, x, y); }
-      for (const k of s.loose) this.coin(g, k.x, k.y);
-      // thieves
+      g.fillStyle = '#8b5a2b'; g.fillRect(cx - 4, cy + ch - 42, 10, 26);
+      // mine: a rock mound with a dark mouth
+      g.fillStyle = '#8a7f72'; g.beginPath(); g.ellipse(S.mine.x + 8, S.mine.y + 6, 56, 40, 0, Math.PI, 0); g.fill(); g.fillRect(S.mine.x - 48, S.mine.y + 6, 112, 14);
+      g.fillStyle = '#2b2520'; g.beginPath(); g.ellipse(S.mine.x, S.mine.y + 12, 18, 16, 0, Math.PI, 0); g.fill();
+      // nest in a big tree
+      spr(g, 'tree', S.nest.x, S.nest.y - 18, 3.6);
+      g.fillStyle = '#7a5a2e'; g.beginPath(); g.ellipse(S.nest.x, S.nest.y + 4, 15, 7, 0, 0, 7); g.fill();
+      // ruins: broken pillars
+      g.fillStyle = '#d8d2c2'; for (const [x, h] of [[-26, 22], [-8, 12], [14, 26], [30, 9]]) { g.fillRect(S.ruins.x + x - 4, S.ruins.y + 8 - h, 8, h); }
+      g.fillStyle = '#bdb6a5'; g.fillRect(S.ruins.x - 34, S.ruins.y + 8, 72, 5);
+      // treasure waiting at each site
+      for (const id in S) {
+        const st = S[id];
+        label(g, st.label, st.x, id === 'castle' ? TR.castle[1] + TR.castle[3] + 10 : st.y - (id === 'nest' ? 62 : 38), '#fff', 'center', '700 10px Montserrat, sans-serif');
+        if (!st.item) continue;
+        const glow = .4 + .3 * Math.sin(t * 4 + st.x);
+        g.fillStyle = `rgba(255,236,150,${glow})`; g.beginPath(); g.arc(st.x, st.y, 13, 0, 7); g.fill();
+        drawItem(g, st.item, st.x, st.y + Math.sin(t * 3 + st.y) * 1.5, 1.4);
+        if (this.nearSite === st) { g.strokeStyle = 'rgba(255,215,90,.9)'; g.lineWidth = 2; g.setLineDash([4, 4]); g.beginPath(); g.arc(st.x, st.y, 24, 0, 7); g.stroke(); g.setLineDash([]); }
+      }
+      // lair and the collection around it
+      g.fillStyle = 'rgba(40,30,20,.35)'; g.beginPath(); g.ellipse(L.x + 10, L.y + 22, 74, 38, 0, 0, 7); g.fill();
+      spr(g, 'den', L.x, L.y - 4, 5.2);
+      label(g, 'YOUR LAIR', L.x, L.y - 48, '#fff', 'center', '700 11px Montserrat, sans-serif');
+      if (!this.anti) {
+        for (const p of SHELF) {
+          const n = s.hoard[p.k] || 0;
+          g.fillStyle = n ? 'rgba(255,240,190,.55)' : 'rgba(60,45,20,.18)'; g.beginPath(); g.arc(p.x, p.y, 10, 0, 7); g.fill();
+          drawItem(g, p.k, p.x, p.y, 1.4, !n);
+          if (n > 1) label(g, '×' + n, p.x + 9, p.y + 8, '#fff', 'left', '700 9px Montserrat, sans-serif');
+        }
+      } else {
+        this.coinPile(g, L.x, L.y + 24, Math.min(70, Math.floor(s.gold / 15)), 1.1);
+        g.fillStyle = 'rgba(21,32,68,.88)'; g.beginPath(); g.roundRect(L.x - 44, L.y + 34, 88, 22, 6); g.fill(); label(g, `${s.gold} GOLD`, L.x, L.y + 45, '#ffd25a', 'center', '700 12px Montserrat, sans-serif');
+      }
+      for (const f of s.fly) { const k = clamp(f.t); if (f.t < 0) continue; const x = lerp(f.x, f.tx, k), y = lerp(f.y, f.ty, k) - Math.sin(k * Math.PI) * 30; if (this.anti && k > .5) this.coin(g, x, y); else drawItem(g, f.k, x, y, 1.3); }
+      for (const k of s.loose) drawItem(g, k.k, k.x, k.y, 1.2);
       for (const k of s.thieves) {
         shadow(g, k.x, k.y + 9, 6);
         spr(g, 'hero', k.x, k.y + (k.state === 'steal' ? 0 : Math.abs(Math.sin(t * 10 + k.x)) * -2), 1.5, { tint: '#2a2440', tintA: .7, flip: k.state === 'sneak' ? L.x > k.x : k.ex === 'left' });
-        if (k.loot) for (let i = 0; i < k.loot; i++) this.coin(g, k.x - 4 + i * 4, k.y - 16);
+        if (k.loot) { if (k.loot.k) drawItem(g, k.loot.k, k.x, k.y - 18, 1.1); else this.coin(g, k.x, k.y - 16); }
         if (k.state === 'flee') label(g, '!', k.x, k.y - 22, '#ffd25a', 'center', '800 14px Montserrat, sans-serif');
       }
       g.strokeStyle = '#3b2a1a'; g.lineWidth = 1.5; for (const a of s.arrows) { const l = Math.hypot(a.vx, a.vy); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(a.x - a.vx / l * 9, a.y - a.vy / l * 9); g.stroke(); }
       if (s.roar) { g.strokeStyle = `rgba(255,240,200,${1 - s.roar.r / 150})`; g.lineWidth = 4; g.beginPath(); g.arc(s.roar.x, s.roar.y, s.roar.r, 0, 7); g.stroke(); }
       drawDragon(g, d, t, 3);
-      for (let i = 0; i < s.carry; i++) this.coin(g, d.x - 8 + (i % 3) * 8, d.y - 2 + Math.floor(i / 3) * 6);
-      label(g, this.anti ? `${s.hoard} gold banked` : `Hoard: ${s.hoard} gold`, 12, 18, '#ffe7b0');
-      label(g, this.anti ? 'no carrying, nothing in the lair' : `Carrying ${s.carry}/${TR.carryMax} · ${s.stolen} stolen`, 12, 36, '#ffffffcc', 'left', '600 12px Jost, sans-serif');
+      s.carry.forEach((k, i) => drawItem(g, k, d.x - 9 + i * 9, d.y + 2, 1.1));
+      label(g, this.anti ? `${s.gold} gold` : `Collection: ${this.distinct()}/${KIND_IDS.length} kinds`, 12, 18, '#ffe7b0');
+      label(g, this.anti ? 'every treasure sells for gold' : `${this.count()} pieces · carrying ${s.carry.length}/${TR.carryMax} · ${s.stolen} stolen`, 12, 36, '#ffffffcc', 'left', '600 12px Jost, sans-serif');
+      if (s.msgT > 0 && !this.anti) label(g, s.msg, W / 2, 62, '#ffe39a', 'center', '800 15px Montserrat, sans-serif');
       badge(this, this.c);
     },
     coin(g, x, y) { g.fillStyle = '#b8860b'; g.beginPath(); g.ellipse(x, y + 1, 4, 3, 0, 0, 7); g.fill(); g.fillStyle = '#ffd25a'; g.beginPath(); g.ellipse(x, y, 4, 3, 0, 0, 7); g.fill(); },
     coinPile(g, x, y, n, sc) {
-      // a mound: rows get wider as the pile grows
       let i = 0;
       for (let row = 0; i < n && row < 14; row++) {
         const w = Math.min(14, 3 + Math.floor(Math.sqrt(n) * 1.3)) - Math.floor(row * .9);
         if (w <= 0) break;
         for (let c = 0; c < w && i < n; c++, i++) this.coin(g, x + (c - (w - 1) / 2) * 6 * sc + (row % 2) * 2, y - row * 3.4 * sc);
       }
-      if (n > 6) { const tw = (Math.sin(this.t * 3 + n) + 1) / 2; g.fillStyle = `rgba(255,255,255,${tw})`; g.fillRect(x - 6 + (n * 7 % 12), y - 8, 2, 2); }
     },
     text() {
-      const s = this.s;
-      if (this.anti) return '<b>Your hoard is a number now.</b> No heavy flight home, no pile to admire, no cave to defend. Same gold, much less treasure fantasy.';
-      if (this.inLair) return '<b>Thieves in your lair!</b> Swoop over them or roar to scare them off. Whatever they drop, you can pick back up.';
-      if (s.carry >= TR.carryMax) return '<b>Claws full.</b> Gold is heavy, so the flight home is slower. That makes the haul feel like something.';
-      if (s.hoard > 40) return 'Look at that pile. The reward for this fantasy is a lair full of gold you can see grow.';
-      return 'Raid, carry, guard. Each step puts the gold in front of you, because looking at the hoard is the point.';
+      const s = this.s, n = this.distinct();
+      if (this.anti) return '<b>Every treasure sells for gold.</b> The crown, the egg and the sword all become the same coins. The pile grows, but there is nothing left to collect, compare or show off.';
+      if (this.inLair) return '<b>A thief is in your lair!</b> They will grab one piece of your collection. Swoop over them or roar, then pick up what they drop.';
+      if (n === KIND_IDS.length) return '<b>The full set.</b> Every kind of treasure, on display in your lair. Now the collector hunts doubles and guards what they have.';
+      if (s.msgT > 0) return `<b>${s.msg}</b> Each new kind fills an empty spot around the lair. The empty outlines show what is still out there.`;
+      if (s.carry.length >= TR.carryMax) return '<b>Claws full.</b> Treasure is heavy, so the flight home is slower. That makes the haul feel like something.';
+      return 'Different treasures live in different places: crowns in the castle, gems in the mine, a pearl in the lake. Variety turns a pile into a collection.';
     },
   });
 

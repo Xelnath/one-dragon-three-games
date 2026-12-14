@@ -12,7 +12,7 @@ Three playable toy games side by side. Each runs on autopilot until it is clicke
 | --- | --- | --- | --- | --- |
 | Freedom | soar over mountains | dive for speed, climb to spend it, ride thermals, skim ridges, burst clouds. No combat | Wonder | stamina bar that forces landings |
 | Power | destroy entire armies | burn marching formations with a fire cone; archers sting | Might (kills per second) | 10× soldier health |
-| Treasure | a lair full of gold | scoop gold from the castle vault, carry it home (it slows you), roar or swoop to chase off thieves | Hoard pride | gold banks into a menu counter |
+| Treasure | a lair full of treasures | collect eight kinds of treasure from five places (crown and goblet in the castle, gems in the mine, a pearl in the lake, a golden egg in a nest, an old sword in the ruins), carry up to 3 home (they slow you) to fill the display around the lair, chase off thieves | Hoard pride (kinds collected) | every treasure sells for gold |
 
 Below them, the boss story from the post: the orc's pet dragon, a side view with the player camera's view cone and a "player's screen" inset. "Original: hover overhead" keeps it above the party (about 24% on screen during the fight); "Fix: fly in front, strafe, land" keeps it in view (about 84%).
 
@@ -20,6 +20,6 @@ Below them, the boss story from the post: the orc's pet dragon, a side view with
 
 - `index.html`, `dragons.css`: page and layout.
 - `dragons.js`: all four interactives. Tuning lives in `FREE`, `POW`, `TR` and `BO` at the top of each section. `window.DRAGONS.step(seconds)` advances the clock by hand (for headless checks or recording GIFs).
-- `img/`: 16×24 pixel sprites copied from `C:\Projects\Kytara\Prototypes\sprites\png` (dragon, hero used as soldiers, thieves and the orc via tinting, corpse_hero, chest, den, wall, tree, taiga) and `dragon-portrait.jpg` (from `sprites\portraits-ai\dragon.jpg`, resized to 512px).
+- `img/`: 16×24 pixel sprites copied from `C:\Projects\Kytara\Prototypes\sprites\png` (dragon, hero used as soldiers, thieves and the orc via tinting, corpse_hero, den, wall, tree, taiga; chest and fire are unused). Treasure icons are drawn in code (`drawItem`) and `dragon-portrait.jpg` (from `sprites\portraits-ai\dragon.jpg`, resized to 512px).
 
 The games and their numbers are this page's own toy models.
