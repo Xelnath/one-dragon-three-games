@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Dragon, Three Games · Game Design Skills</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="dragons.css">
+</head>
+<body>
+<div class="band"><header>
+  <div>
+    <div class="kicker">Game design in 3 questions</div>
+    <h1>One Dragon, <span>Three Games</span></h1>
+    <p>You could make a great dragon game with no combat at all. It depends on who you design for, what about being a dragon appeals to them, and what they actually <b>do</b> to get that experience. Below, the same dragon becomes three different games. Play each one.</p>
+  </div>
+  <img class="hero-art" src="img/dragon-portrait.jpg" alt="A red pixel-art dragon">
+</header></div>
+
+<section class="questions">
+  <div class="q"><b>1</b><span><strong>Who am I designing this for?</strong>Someone who loves exploring and someone who loves fighting will want different dragons.</span></div>
+  <div class="q"><b>2</b><span><strong>What about being a dragon appeals to them?</strong>Freedom, power or treasure. Each answer leads to a different game.</span></div>
+  <div class="q"><b>3</b><span><strong>What will players actually do?</strong>The mechanics have to deliver the fantasy, and a mechanic can also work against it.</span></div>
+</section>
+
+<section>
+  <h2>Three fantasies, three games</h2>
+  <p class="sub">Each game runs on autopilot. Click one to take over: steer with the mouse (or WASD / arrow keys), and hold the mouse button (or Space) to act. Then tick the box under it to add a mechanic that works against its fantasy, and watch the meter.</p>
+  <div class="games">
+
+    <article class="game" id="freedom">
+      <div class="g-head"><span class="pill">Freedom</span><h3>Soar over the mountains</h3></div>
+      <p class="who"><b>For:</b> the explorer. <b>They want:</b> to fly. <b>They do:</b> dive for speed, ride thermals, skim the peaks, burst through clouds. No combat.</p>
+      <canvas width="400" height="440"></canvas>
+      <p class="keys">Mouse up and down to climb and dive. Dive to gain speed, climb to spend it. Golden columns are thermals.</p>
+      <div class="meter"><label>Wonder</label><div class="bar"><i></i></div><output></output></div>
+      <label class="chk"><input type="checkbox" class="anti"> Add a stamina bar: land to rest when it runs out</label>
+      <p class="out"></p>
+    </article>
+
+    <article class="game" id="power">
+      <div class="g-head"><span class="pill">Power</span><h3>Destroy entire armies</h3></div>
+      <p class="who"><b>For:</b> the fighter. <b>They want:</b> to feel unstoppable. <b>They do:</b> dive on marching armies and burn whole formations in one breath. Combat carries the game.</p>
+      <canvas width="400" height="440"></canvas>
+      <p class="keys">Steer with the mouse. Hold the button to breathe fire the way you are flying. Red soldiers are archers.</p>
+      <div class="meter"><label>Might</label><div class="bar"><i></i></div><output></output></div>
+      <label class="chk"><input type="checkbox" class="anti"> Give every soldier 10× health</label>
+      <p class="out"></p>
+    </article>
+
+    <article class="game" id="treasure">
+      <div class="g-head"><span class="pill">Treasure</span><h3>A lair full of gold</h3></div>
+      <p class="who"><b>For:</b> the collector. <b>They want:</b> a hoard. <b>They do:</b> raid the castle, carry the gold home (heavy gold slows you) and chase off thieves.</p>
+      <canvas width="400" height="440"></canvas>
+      <p class="keys">Hold the button over the castle vault to scoop gold. Fly home to drop it. Click anywhere else to roar at thieves.</p>
+      <div class="meter"><label>Hoard pride</label><div class="bar"><i></i></div><output></output></div>
+      <label class="chk"><input type="checkbox" class="anti"> Bank gold straight into a menu counter</label>
+      <p class="out"></p>
+    </article>
+
+  </div>
+</section>
+
+<section>
+  <h2>When the mechanic hides the fantasy</h2>
+  <p class="sub">My first serious dungeon boss was an orc with a huge pet dragon. Before the fight you could watch it fly around, and it was awesome. Once the fight started, it stayed in the air right above the players, so they could barely see it until it landed. Switch the fight phase and compare what the player’s camera sees.</p>
+  <div class="boss" id="boss">
+    <canvas width="980" height="360"></canvas>
+    <div class="boss-side">
+      <h4>Fight phase</h4>
+      <div class="seg"><button class="btn on" data-m="hover">Original: hover overhead</button><button class="btn" data-m="front">Fix: fly in front, strafe, land</button></div>
+      <label class="chk"><input type="checkbox" class="cone" checked> Show the camera’s view</label>
+      <div class="meter big"><label>Dragon on screen during the fight</label><div class="bar"><i></i></div><output></output></div>
+      <p class="out"></p>
+      <button class="btn restart">↺ Restart the encounter</button>
+    </div>
+  </div>
+</section>
+
+<section class="cta">
+  <p>Getting all three answers to work together takes practice. That’s what Jeremiah Franczyk teaches in the 15-week <a href="https://gamedesignskills.com/courses/game-design-fundamentals-prototyping-bootcamp/" target="_blank" rel="noopener">Game Design Fundamentals &amp; Prototyping bootcamp</a>: choose your player, create the fantasy they want, and playtest your mechanics through 7 iterations until they deliver it.</p>
+  <p class="src">Dragon, soldier, chest, cave and tree sprites from Kytara. The games and their numbers are this page’s own toy models.</p>
+</section>
+
+<script src="dragons.js"></script>
+</body>
+</html>
