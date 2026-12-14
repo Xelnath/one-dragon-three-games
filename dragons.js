@@ -235,7 +235,8 @@
       const act = c.mode === 'auto' ? !!near && nd < 140 : c.act;
       // breath: a cone of fire along the facing
       if (act) {
-        const mx = d.x + Math.cos(d.face) * 22, my = d.y - 18 + Math.sin(d.face) * 10;
+        // mouth: right edge of the sprite's head, mirrored when the sprite faces left (see drawDragon)
+        const dir = Math.cos(d.face) < 0 ? -1 : 1, mx = d.x + dir * 26, my = d.y - 16 - 14 + Math.sin(this.t * 7) * 2;
         for (let i = 0; i < 5; i++) { const a = d.face + rand(-POW.cone, POW.cone) * .8, v = rand(220, 300); s.fl.push({ x: mx, y: my, vx: Math.cos(a) * v + d.vx * .5, vy: Math.sin(a) * v + d.vy * .5, life: rand(.32, .45), max: .45 }); }
         for (const k of s.sol) {
           const ex = k.x - d.x, ey = k.y - d.y, dist = Math.hypot(ex, ey);
@@ -448,7 +449,7 @@
     const seen = onScreen(p.x, p.y);
     if (tg.phase !== 'pre') { boss.fight += dt; if (seen) boss.vis += dt; }
     boss.seen = seen;
-    if (tg.phase === 'fight' && Math.random() < dt * 1.4) for (let i = 0; i < 14; i++) boss.fire.push({ x: p.x, y: p.y + 14, vx: rand(-40, 40) + (190 - p.x) * .35, vy: rand(140, 220), life: rand(.6, 1), max: 1 });
+    if (tg.phase === 'fight' && Math.random() < dt * 1.4) for (let i = 0; i < 14; i++) boss.fire.push({ x: p.x + boss.face * 40, y: p.y - 22, vx: rand(-40, 40) + (190 - p.x) * .35, vy: rand(140, 220), life: rand(.6, 1), max: 1 });
     for (const f of boss.fire) { f.x += f.vx * dt; f.y += f.vy * dt; f.life -= dt; if (f.y > BO.ground) f.life = 0; }
     boss.fire = boss.fire.filter(f => f.life > 0);
   }
