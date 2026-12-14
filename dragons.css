@@ -32,8 +32,13 @@ h2 { font-family: Montserrat, sans-serif; font-weight: 800; font-size: 28px; mar
 .g-head { display: flex; align-items: center; gap: 10px; }
 .pill { background: var(--c); color: #fff; font: 700 13px Montserrat, sans-serif; text-transform: uppercase; letter-spacing: .08em; padding: 3px 10px; border-radius: 99px; }
 .g-head h3 { font-family: Montserrat, sans-serif; font-weight: 800; font-size: 20px; margin: 0; }
-.who { font-size: 15px; color: var(--muted); margin: 8px 0 10px; line-height: 1.4; min-height: 4.2em; }
-.who b { color: var(--ink); font-weight: 600; }
+.who { display: grid; grid-template-columns: 58px 1fr; gap: 3px 10px; font-size: 15px; color: var(--ink); margin: 10px 0 12px; line-height: 1.35; min-height: 168px; align-content: start; }
+.who dt { font: 700 11.5px Montserrat, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-top: 3px; }
+.who dd { margin: 0; }
+.who ul { margin: 0; padding: 0; list-style: none; }
+.who li { position: relative; padding-left: 14px; }
+.who li::before { content: ''; position: absolute; left: 2px; top: .58em; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+.who .note { display: inline-block; justify-self: start; font-size: 12.5px; font-weight: 600; color: var(--c); border: 1px solid var(--c); border-radius: 99px; padding: 0 9px; margin-top: 3px; }
 .game canvas { display: block; width: 100%; height: auto; aspect-ratio: 400 / 440; border-radius: 10px; border: 1px solid var(--line); cursor: crosshair; touch-action: none; background: #222; }
 .keys { font-size: 13.5px; color: var(--muted); margin: 8px 0 6px; line-height: 1.35; }
 
