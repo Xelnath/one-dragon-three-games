@@ -164,40 +164,81 @@
       this.c = c; this.skim = skim; this.th = th; this.landed = landed; this.ground = ground;
     },
     draw() {
-      const g = this.g, s = this.s, W = this.W, H = this.H, t = this.t, dx = FREE.dx;
-      const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#30487f'); sky.addColorStop(.55, '#e7956b'); sky.addColorStop(.8, '#fbd9a6'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-      g.fillStyle = 'rgba(255,236,190,.9)'; g.beginPath(); g.arc(300, 205, 34, 0, Math.PI * 2); g.fill();
-      const layer = (fn, par, col, snow) => {
-        g.fillStyle = col; g.beginPath(); g.moveTo(0, H);
-        for (let x = 0; x <= W; x += 6) g.lineTo(x, fn(s.x * par + x)); g.lineTo(W, H); g.fill();
-        if (snow) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3; g.beginPath(); for (let x = 0; x <= W; x += 3) { const y = fn(s.x * par + x); if (y < snow) { g.moveTo(x, y + 1); g.lineTo(x + 3, fn(s.x * par + x + 3) + 1); } } g.stroke(); }
-      };
-      layer(farY, .2, '#8d93c4', 205); layer(midY, .5, '#5a5f99', 215);
-      // thermals
-      for (const k of s.therm) { const sx = k.wx - s.x; const gr = g.createLinearGradient(sx - k.w / 2, 0, sx + k.w / 2, 0); gr.addColorStop(0, 'rgba(255,200,90,0)'); gr.addColorStop(.5, 'rgba(255,200,90,.28)'); gr.addColorStop(1, 'rgba(255,200,90,0)'); g.fillStyle = gr; g.fillRect(sx - k.w / 2, 0, k.w, H);
-        g.fillStyle = 'rgba(255,230,160,.8)'; for (let i = 0; i < 7; i++) { const yy = (H - ((t * 90 + i * 67) % H)); g.fillRect(sx - 12 + ((i * 37) % 24), yy, 2, 6); } }
-      layer(nearY, 1, '#2c3360', 235);
-      // trees on the near ridge
-      for (let wx = Math.floor(s.x / 46) * 46; wx < s.x + W + 46; wx += 46) { const h = (Math.sin(wx * 12.9898) * 43758.5) % 1; if (Math.abs(h) < .55) continue; const y = nearY(wx); if (y < 230) continue; spr(this.g, 'taiga', wx - s.x, y - 18, 1.8); }
-      // clouds
-      for (const k of s.clouds) { const sx = k.wx - s.x; g.fillStyle = k.hit ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.8)'; g.beginPath(); for (const [ox, oy, rr] of [[0, 0, .6], [-.55, 6, .45], [.55, 5, .5]]) { g.moveTo(sx + ox * k.r + k.r * rr, k.y + oy); g.arc(sx + ox * k.r, k.y + oy, k.r * rr, 0, Math.PI * 2); } g.fill(); }
-      // speed streaks: trail straight back from the dragon along its flight path, fading with distance
-      const sp = clamp((s.spd - 150) / 260);
-      if (!this.landed) {
-        const fa = Math.atan2(s.vy, s.spd), bx = -Math.cos(fa), by = -Math.sin(fa), px = -by, py = bx, cx0 = dx - 6, cy0 = s.y - 14;
-        g.lineWidth = 1.5; g.lineCap = 'round';
-        for (let i = 0; i < 3 + sp * 6; i++) {
-          const off = ((i * 11) % 24) - 12, ph = ((i * 37 + t * (220 + sp * 380)) % 60) / 60, start = 16 + ph * 50, len = 10 + sp * 40;
-          const x0 = cx0 + bx * start + px * off, y0 = cy0 + by * start + py * off;
-          g.strokeStyle = `rgba(255,255,255,${(.12 + sp * .5) * (1 - ph)})`;
-          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + bx * len, y0 + by * len); g.stroke();
-        }
-        g.lineCap = 'butt';
+      // pixel art: the whole scene is drawn on a 1/3-size canvas in whole pixels, then scaled up with no smoothing.
+      // At this size the Kytara sprites are drawn 1:1, so trees and dragon share the background's pixel grid.
+      const s = this.s, W = this.W, H = this.H, t = this.t, P = 3, w = Math.ceil(W / P), h = Math.ceil(H / P), dx = Math.round(FREE.dx / P);
+      if (!this.lo) { this.lo = document.createElement('canvas'); this.lo.width = w; this.lo.height = h; }
+      const g = this.lo.getContext('2d'), px = (x, y, c, ww = 1, hh = 1) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), ww, hh); };
+      g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.clearRect(0, 0, w, h);
+      // sky in bands, with a checker dither where two bands meet
+      const SKY = ['#2b3f74', '#3a4a82', '#56558a', '#7a5f8c', '#a16b85', '#c97c78', '#e7956b', '#f1b27c', '#f8cc95', '#fbd9a6'];
+      const band = Math.ceil(h * .8 / SKY.length);
+      for (let y = 0; y < h; y++) {
+        const i = Math.min(SKY.length - 1, Math.floor(y / band)), j = Math.min(SKY.length - 1, i + 1), edge = y % band >= band - 2;
+        if (!edge) px(0, y, SKY[i], w, 1); else for (let x = 0; x < w; x++) px(x, y, (x + y) % 2 ? SKY[i] : SKY[j]);
       }
-      for (const p of s.parts) { g.globalAlpha = p.life / p.max; g.fillStyle = p.col; g.fillRect(p.x, p.y, 3, 3); } g.globalAlpha = 1;
-      // dragon: pitched with its climb or dive
-      const rot = this.landed ? 0 : clamp(Math.atan2(s.vy, s.spd) * .9, -.6, .7);
-      spr(g, 'dragon', dx, s.y - 14 + (this.landed ? 0 : Math.sin(t * 6) * 1.5), 3, { rot, sy: this.landed ? 1 : 1 + Math.sin(t * (10 + sp * 8)) * .06 });
+      // sun
+      const sunX = 100, sunY = 68, sunR = 11;
+      for (let y = -sunR; y <= sunR; y++) { const hw = Math.round(Math.sqrt(sunR * sunR - y * y)); px(sunX - hw, sunY + y, '#ffecbe', hw * 2 + 1, 1); }
+      // mountain layers: one column per pixel, light rim, snow on the high peaks
+      const layer = (fn, par, col, rim, snowY) => {
+        for (let x = 0; x < w; x++) {
+          const y = Math.round(fn(s.x * par + x * P) / P);
+          px(x, y, col, 1, h - y); px(x, y, rim);
+          if (y * P < snowY) px(x, y, '#f4f6ff', 1, Math.max(1, Math.round((snowY - y * P) / P / 3)));
+        }
+      };
+      // a row of tree sprites standing on a layer; mid-layer trees are tinted into the haze
+      const trees = (fn, par, step, seed, minY, tint) => {
+        const off = s.x * par;
+        for (let wx = Math.floor(off / step) * step; wx < off + W + step; wx += step) {
+          const r = Math.abs(Math.sin(wx * seed) * 43758.5) % 1; if (r < .35) continue;
+          const y = fn(wx); if (y < minY) continue;
+          spr(g, r > .8 ? 'tree' : 'taiga', Math.round((wx - off) / P), Math.round(y / P) - 8, 1, tint ? { tint, tintA: .55 } : {});
+        }
+      };
+      layer(farY, .2, '#8d93c4', '#a9aed6', 200);
+      layer(midY, .5, '#5a5f99', '#7479b0', 215);
+      trees(midY, .5, 33, 7.17, 205, '#5a5f99');
+      // thermals: a soft column of light with rising motes
+      for (const k of s.therm) {
+        const sx = Math.round((k.wx - s.x) / P), hw = Math.round(k.w / P / 2);
+        g.globalAlpha = .18; px(sx - hw, 0, '#ffc85a', hw * 2, h); g.globalAlpha = .14; px(sx - Math.round(hw / 2), 0, '#ffe2a0', hw, h); g.globalAlpha = 1;
+        for (let i = 0; i < 7; i++) px(sx - 4 + ((i * 5) % 8), h - ((t * 30 + i * 22) % h), '#ffe6a0', 1, 2);
+      }
+      layer(nearY, 1, '#2c3360', '#454d85', 235);
+      trees(nearY, 1, 15, 12.9898, 215);
+      // clouds: stacked pixel discs, a darker underside
+      for (const k of s.clouds) {
+        const cx = Math.round((k.wx - s.x) / P), cy = Math.round(k.y / P), r = k.r / P, a = k.hit ? .4 : 1;
+        g.globalAlpha = a;
+        for (const [ox, oy, rr] of [[0, 0, .6], [-.55, 2, .45], [.55, 2, .5]]) {
+          const R = Math.max(2, Math.round(r * rr));
+          for (let y = -R; y <= R; y++) { const hw = Math.round(Math.sqrt(R * R - y * y)); px(cx + Math.round(ox * r) - hw, cy + oy + y, y > R / 3 ? '#d9d9ea' : '#ffffff', hw * 2 + 1, 1); }
+        }
+        g.globalAlpha = 1;
+      }
+      // speed streaks: pixel dashes trailing back along the flight path
+      const sp = clamp((s.spd - 150) / 260), dy = s.y / P - 5;
+      if (!this.landed) {
+        const fa = Math.atan2(s.vy, s.spd), bx = -Math.cos(fa), by = -Math.sin(fa), qx = -by, qy = bx;
+        for (let i = 0; i < 3 + sp * 6; i++) {
+          const off = ((i * 11) % 24 - 12) / P, ph = ((i * 37 + t * (220 + sp * 380)) % 60) / 60, start = (16 + ph * 50) / P, len = (10 + sp * 40) / P;
+          g.globalAlpha = (.2 + sp * .6) * (1 - ph);
+          for (let k = 0; k < len; k++) px(dx - 2 + bx * (start + k) + qx * off, dy + by * (start + k) + qy * off, '#ffffff');
+        }
+        g.globalAlpha = 1;
+      }
+      for (const p of s.parts) { g.globalAlpha = p.life / p.max; px(p.x / P, p.y / P, p.col); } g.globalAlpha = 1;
+      // dragon, 1:1 on the pixel grid, pitched in steps with its climb or dive
+      const rot = this.landed ? 0 : Math.round(clamp(Math.atan2(s.vy, s.spd) * .9, -.6, .7) / .15) * .15;
+      const flap = this.landed ? 0 : Math.round(Math.sin(t * 6) * .6);
+      spr(g, 'dragon', dx, Math.round(dy) + flap, 1, { rot });
+      // scale it up
+      const G = this.g; G.imageSmoothingEnabled = false; G.drawImage(this.lo, 0, 0, w * P, h * P); G.imageSmoothingEnabled = true;
+      const g2 = G;
+      // HUD (crisp, on top)
+      { const g = g2;
       // HUD
       label(g, `${Math.round(s.spd)} km/h`, 12, 18, '#ffe7b0');
       label(g, `${(s.x / 1000).toFixed(1)} km flown`, 12, 36, '#ffffffcc', 'left', '600 12px Jost, sans-serif');
@@ -207,6 +248,7 @@
         label(g, 'STAMINA', 138, 54, '#fff', 'left', '700 10px Montserrat, sans-serif');
       }
       if (s.msgT > 0) label(g, s.msg, W / 2, 84, '#ffd2c8', 'center', '700 15px Montserrat, sans-serif');
+      }
       badge(this, this.c);
     },
     text() {
